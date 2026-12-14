@@ -14,6 +14,8 @@ use wgpu::util::DeviceExt;
 use wgpu_app::{AppConfig, KeyCode, WgpuApp, WgpuState, run};
 
 const PROJECT_ROOT: &str = env!("CARGO_MANIFEST_DIR");
+const MAX_BONES: usize = 128;
+const TRANSITION_DURATION: f32 = 0.5;
 
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -112,6 +114,30 @@ struct Animation {
     max_time: f32,
 }
 
+#[derive(Clone, Copy)]
+struct BonePose {
+    translation: Vec3,
+    rotation: Quat,
+    scale: Vec3,
+}
+
+impl Animation {
+    fn sample_bone(&self, index: usize, time: f32) -> BonePose {
+        let bone = &self.bones[index];
+        let time = time % self.max_time;
+        BonePose {
+            translation: bone.translation.sample(time),
+            rotation: bone.rotation.sample(time),
+            scale: bone.scale.sample(time),
+        }
+    }
+}
+
+enum TransitionFrom {
+    Animation(&'static str),
+    Pose(Vec<BonePose>),
+}
+
 fn load_skeleton(
     document: &gltf::Document,
     buffers: &[gltf::buffer::Data],
@@ -139,7 +165,11 @@ fn load_skeleton(
     for (parent, joint) in skin.joints().enumerate() {
         for child in joint.children() {
             if let Some(&index) = bone_indices.get(&child.index()) {
-                assert!(parent < index, "expected parent before child in glTF skin");
+                assert!(
+                    parent < index,
+                    "expected parent before {}",
+                    bones[index].name
+                );
                 bones[index].parent = Some(parent);
             }
         }
@@ -382,9 +412,13 @@ fn create_model(
 }
 
 struct Practice13 {
-    // Used by the skeletal animation exercise.
     bones: Vec<Bone>,
+    bone_matrices: Vec<Mat4>,
+    bones_uniform_buffer: wgpu::Buffer,
     animations: HashMap<String, Animation>,
+    current_animation: &'static str,
+    transition_from: Option<TransitionFrom>,
+    transition_start: f32,
     models: Vec<Model>,
     depth_buffer: Option<wgpu::Texture>,
     depth_buffer_view: Option<wgpu::TextureView>,
@@ -400,6 +434,61 @@ struct Practice13 {
     camera_rotation: f32,
     camera_height: f32,
     paused: bool,
+}
+
+impl Practice13 {
+    fn bone_pose(&self, index: usize) -> BonePose {
+        let current = self.animations[self.current_animation].sample_bone(index, self.time);
+        let previous = match &self.transition_from {
+            None => return current,
+            Some(TransitionFrom::Animation(name)) => {
+                self.animations[*name].sample_bone(index, self.time)
+            }
+            Some(TransitionFrom::Pose(pose)) => pose[index],
+        };
+
+        let t = (self.time - self.transition_start) / TRANSITION_DURATION;
+        BonePose {
+            translation: previous.translation.lerp(current.translation, t),
+            rotation: previous.rotation.slerp(current.rotation, t),
+            scale: previous.scale.lerp(current.scale, t),
+        }
+    }
+
+    fn switch_animation(&mut self, name: &'static str) {
+        if self.current_animation == name {
+            return;
+        }
+
+        self.transition_from = Some(if self.transition_from.is_some() {
+            let pose = (0..self.bones.len()).map(|i| self.bone_pose(i)).collect();
+            TransitionFrom::Pose(pose)
+        } else {
+            TransitionFrom::Animation(self.current_animation)
+        });
+        self.current_animation = name;
+        self.transition_start = self.time;
+    }
+
+    fn update_bones(&mut self) {
+        if self.time - self.transition_start >= TRANSITION_DURATION {
+            self.transition_from = None;
+        }
+
+        for (i, bone) in self.bones.iter().enumerate() {
+            let pose = self.bone_pose(i);
+            let mut transform =
+                Mat4::from_scale_rotation_translation(pose.scale, pose.rotation, pose.translation);
+            if let Some(parent) = bone.parent {
+                transform = self.bone_matrices[parent] * transform;
+            }
+            self.bone_matrices[i] = transform;
+        }
+
+        for (matrix, bone) in self.bone_matrices.iter_mut().zip(&self.bones) {
+            *matrix *= bone.inverse_bind_matrix;
+        }
+    }
 }
 
 impl WgpuApp for Practice13 {
@@ -483,6 +572,16 @@ impl WgpuApp for Practice13 {
                             binding: 1,
                             visibility: wgpu::ShaderStages::FRAGMENT,
                             ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                            count: None,
+                        },
+                        wgpu::BindGroupLayoutEntry {
+                            binding: 2,
+                            visibility: wgpu::ShaderStages::VERTEX,
+                            ty: wgpu::BindingType::Buffer {
+                                ty: wgpu::BufferBindingType::Uniform,
+                                has_dynamic_offset: false,
+                                min_binding_size: None,
+                            },
                             count: None,
                         },
                     ],
@@ -614,6 +713,14 @@ impl WgpuApp for Practice13 {
         let buffers = gltf::import_buffers(&document, Some(model_root), blob)
             .expect("failed to load glTF buffers");
         let (bones, animations) = load_skeleton(&document, &buffers);
+        assert!(bones.len() <= MAX_BONES);
+        let bone_matrices = vec![Mat4::IDENTITY; bones.len()];
+        let bones_uniform_buffer = app.device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: mem::size_of::<[Mat4; MAX_BONES]>() as wgpu::BufferAddress,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::UNIFORM,
+            mapped_at_creation: false,
+        });
 
         let mut texture_bind_groups = HashMap::new();
         for mesh in document.meshes() {
@@ -644,6 +751,10 @@ impl WgpuApp for Practice13 {
                             binding: 1,
                             resource: wgpu::BindingResource::Sampler(&linear_sampler),
                         },
+                        wgpu::BindGroupEntry {
+                            binding: 2,
+                            resource: bones_uniform_buffer.as_entire_binding(),
+                        },
                     ],
                 });
                 texture_bind_groups.insert(path, bind_group);
@@ -667,7 +778,12 @@ impl WgpuApp for Practice13 {
 
         Self {
             bones,
+            bone_matrices,
+            bones_uniform_buffer,
             animations,
+            current_animation: "hip-hop",
+            transition_from: None,
+            transition_start: 0.0,
             models,
             depth_buffer: None,
             depth_buffer_view: None,
@@ -772,6 +888,13 @@ impl WgpuApp for Practice13 {
             bytemuck::bytes_of(&lights_uniforms),
         );
 
+        self.update_bones();
+        app.queue.write_buffer(
+            &self.bones_uniform_buffer,
+            0,
+            bytemuck::cast_slice(&self.bone_matrices),
+        );
+
         let target_view = surface_texture
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
@@ -803,7 +926,7 @@ impl WgpuApp for Practice13 {
                 ..Default::default()
             });
             let immediates = Immediates {
-                model: Mat4::IDENTITY,
+                model: Mat4::from_scale(Vec3::splat(0.01)),
             };
             render_pass.set_bind_group(0, &self.uniform_bind_group, &[]);
             for (transparent, pipeline) in [
@@ -829,8 +952,12 @@ impl WgpuApp for Practice13 {
     }
 
     fn on_keydown(&mut self, _app: &mut WgpuState, key: KeyCode) {
-        if key == KeyCode::Space {
-            self.paused = !self.paused;
+        match key {
+            KeyCode::Space => self.paused = !self.paused,
+            KeyCode::Digit1 => self.switch_animation("hip-hop"),
+            KeyCode::Digit2 => self.switch_animation("rumba"),
+            KeyCode::Digit3 => self.switch_animation("flair"),
+            _ => {}
         }
     }
 }
