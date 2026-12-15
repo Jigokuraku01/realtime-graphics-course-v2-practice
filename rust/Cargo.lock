@@ -712,6 +712,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "homework03"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "glam",
+ "gltf",
+ "image",
+ "rand",
+ "wgpu",
+ "wgpu_app",
+]
+
+[[package]]
 name = "image"
 version = "0.25.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
