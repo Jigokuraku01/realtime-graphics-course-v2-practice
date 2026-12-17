@@ -2,6 +2,7 @@ use std::f32::consts::PI;
 use std::fs;
 use std::mem;
 use std::path::Path;
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use glam::{Mat4, Vec3, Vec4};
@@ -12,6 +13,149 @@ use wgpu::util::DeviceExt;
 use wgpu_app::{AppConfig, KeyCode, WgpuApp, WgpuState, downsample, run};
 
 const PROJECT_ROOT: &str = env!("CARGO_MANIFEST_DIR");
+const LOD_COUNT: usize = 6;
+const LOD_STEP: f32 = 1.0;
+const QUERY_SIZE: u64 = mem::size_of::<[u64; 2]>() as u64;
+
+#[derive(Clone, Copy)]
+enum QueryState {
+    Free,
+    Rendering,
+    ReadyToResolve([usize; LOD_COUNT]),
+    Mapping,
+}
+
+struct QueryData {
+    query_set: wgpu::QuerySet,
+    resolve_buffer: wgpu::Buffer,
+    map_buffer: wgpu::Buffer,
+    state: Arc<Mutex<QueryState>>,
+}
+
+impl QueryData {
+    fn new(device: &wgpu::Device) -> Self {
+        let query_set = device.create_query_set(&wgpu::QuerySetDescriptor {
+            label: None,
+            ty: wgpu::QueryType::Timestamp,
+            count: 2,
+        });
+        let resolve_buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: QUERY_SIZE,
+            usage: wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC,
+            mapped_at_creation: false,
+        });
+        let map_buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: None,
+            size: QUERY_SIZE,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+
+        Self {
+            query_set,
+            resolve_buffer,
+            map_buffer,
+            state: Arc::new(Mutex::new(QueryState::Free)),
+        }
+    }
+
+    fn submitted(&self, queue: &wgpu::Queue, counts: [usize; LOD_COUNT]) {
+        let state = Arc::clone(&self.state);
+        queue.on_submitted_work_done(move || {
+            *state.lock().unwrap() = QueryState::ReadyToResolve(counts);
+        });
+    }
+
+    fn resolve(&self, device: &wgpu::Device, queue: &wgpu::Queue, counts: [usize; LOD_COUNT]) {
+        let mut encoder = device.create_command_encoder(&Default::default());
+        encoder.resolve_query_set(&self.query_set, 0..2, &self.resolve_buffer, 0);
+        encoder.copy_buffer_to_buffer(&self.resolve_buffer, 0, &self.map_buffer, 0, QUERY_SIZE);
+        queue.submit([encoder.finish()]);
+
+        *self.state.lock().unwrap() = QueryState::Mapping;
+        let state = Arc::clone(&self.state);
+        let buffer = self.map_buffer.clone();
+        let period = f64::from(queue.get_timestamp_period());
+        self.map_buffer
+            .map_async(wgpu::MapMode::Read, .., move |result| {
+                if let Err(error) = result {
+                    eprintln!("failed to map timestamp buffer: {error}");
+                    *state.lock().unwrap() = QueryState::Free;
+                    return;
+                }
+                let [start, end] = {
+                    let data = buffer.get_mapped_range(..).unwrap();
+                    bytemuck::pod_read_unaligned::<[u64; 2]>(&data)
+                };
+                let visible: usize = counts.iter().sum();
+                if let Some(ticks) = end.checked_sub(start) {
+                    let milliseconds = ticks as f64 * period / 1_000_000.0;
+                    println!("GPU: {milliseconds:.3} ms, visible: {visible}, LOD: {counts:?}");
+                } else {
+                    println!("GPU: n/a, visible: {visible}, LOD: {counts:?}");
+                }
+                buffer.unmap();
+                *state.lock().unwrap() = QueryState::Free;
+            });
+    }
+}
+
+struct QueryPool {
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    queries: Vec<QueryData>,
+}
+
+impl QueryPool {
+    fn new(app: &WgpuState) -> Self {
+        Self {
+            device: app.device.clone(),
+            queue: app.queue.clone(),
+            queries: Vec::new(),
+        }
+    }
+
+    fn acquire(&mut self) -> &QueryData {
+        let free = self
+            .queries
+            .iter()
+            .position(|query| matches!(*query.state.lock().unwrap(), QueryState::Free));
+        let query = match free {
+            Some(index) => &self.queries[index],
+            None => self.queries.push_mut(QueryData::new(&self.device)),
+        };
+        *query.state.lock().unwrap() = QueryState::Rendering;
+        query
+    }
+
+    fn process_completed(&self, poll_type: wgpu::PollType) -> Result<(), wgpu::PollError> {
+        self.device.poll(poll_type)?;
+        for query in &self.queries {
+            let state = *query.state.lock().unwrap();
+            if let QueryState::ReadyToResolve(counts) = state {
+                query.resolve(&self.device, &self.queue, counts);
+            }
+        }
+        Ok(())
+    }
+
+    fn finish(&self) -> Result<(), wgpu::PollError> {
+        self.process_completed(wgpu::PollType::wait_indefinitely())?;
+        self.device.poll(wgpu::PollType::wait_indefinitely())?;
+        Ok(())
+    }
+}
+
+impl Drop for QueryPool {
+    fn drop(&mut self) {
+        if !std::thread::panicking()
+            && let Err(error) = self.finish()
+        {
+            eprintln!("failed to finish GPU queries: {error}");
+        }
+    }
+}
 
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -28,12 +172,6 @@ struct LightsUniforms {
 
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
-struct Immediates {
-    model: Mat4,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 struct Vertex {
     position: [f32; 3],
     normal: [f32; 3],
@@ -45,6 +183,7 @@ struct Model {
     index_buffer: wgpu::Buffer,
     index_format: wgpu::IndexFormat,
     index_count: u32,
+    radius: f32,
 }
 
 fn frustum_planes(view_projection: Mat4) -> [Vec4; 6] {
@@ -206,6 +345,10 @@ fn create_model(
         })
         .collect();
     let vertex_buffer = load_buffer(device, &vertices, wgpu::BufferUsages::VERTEX);
+    let radius = vertices
+        .iter()
+        .map(|vertex| Vec3::from_array(vertex.position).length())
+        .fold(0.0, f32::max);
 
     let reader = primitive.reader(|buffer| Some(&buffers[buffer.index()]));
     let indices = reader.read_indices().expect("missing indices");
@@ -234,11 +377,16 @@ fn create_model(
         index_buffer,
         index_format,
         index_count,
+        radius,
     }
 }
 
 struct Practice14 {
     models: Vec<Model>,
+    query_pool: QueryPool,
+    positions: Vec<Vec3>,
+    visible: [Vec<Vec3>; LOD_COUNT],
+    instance_buffer: wgpu::Buffer,
     depth_buffer: Option<wgpu::Texture>,
     depth_buffer_view: Option<wgpu::TextureView>,
     camera_uniform_buffer: wgpu::Buffer,
@@ -248,6 +396,37 @@ struct Practice14 {
     last_frame_start: Instant,
     camera_position: Vec3,
     camera_rotation: f32,
+}
+
+impl Practice14 {
+    fn update_instances(&mut self, queue: &wgpu::Queue, view_projection: Mat4) {
+        let planes = frustum_planes(view_projection);
+        let radius = self.models[0].radius;
+        for instances in &mut self.visible {
+            instances.clear();
+        }
+
+        for &position in &self.positions {
+            let center = position.extend(1.0);
+            if planes.iter().any(|plane| plane.dot(center) > radius) {
+                continue;
+            }
+
+            let distance = self.camera_position.distance(position);
+            let lod = (distance / LOD_STEP) as usize;
+            self.visible[lod.min(LOD_COUNT - 1)].push(position);
+        }
+
+        let mut offset = 0;
+        for instances in &self.visible {
+            if instances.is_empty() {
+                continue;
+            }
+            let data = bytemuck::cast_slice(instances);
+            queue.write_buffer(&self.instance_buffer, offset, data);
+            offset += data.len() as u64;
+        }
+    }
 }
 
 impl WgpuApp for Practice14 {
@@ -353,7 +532,6 @@ impl WgpuApp for Practice14 {
                     Some(&uniform_bind_group_layout),
                     Some(&texture_bind_group_layout),
                 ],
-                immediate_size: mem::size_of::<Immediates>() as u32,
                 ..Default::default()
             });
 
@@ -365,27 +543,20 @@ impl WgpuApp for Practice14 {
                 vertex: wgpu::VertexState {
                     module: &shader,
                     entry_point: Some("vertexMain"),
-                    buffers: &[Some(wgpu::VertexBufferLayout {
-                        array_stride: mem::size_of::<Vertex>() as wgpu::BufferAddress,
-                        step_mode: wgpu::VertexStepMode::Vertex,
-                        attributes: &[
-                            wgpu::VertexAttribute {
-                                offset: mem::offset_of!(Vertex, position) as wgpu::BufferAddress,
-                                shader_location: 0,
-                                format: wgpu::VertexFormat::Float32x3,
-                            },
-                            wgpu::VertexAttribute {
-                                offset: mem::offset_of!(Vertex, normal) as wgpu::BufferAddress,
-                                shader_location: 1,
-                                format: wgpu::VertexFormat::Float32x3,
-                            },
-                            wgpu::VertexAttribute {
-                                offset: mem::offset_of!(Vertex, texcoord) as wgpu::BufferAddress,
-                                shader_location: 2,
-                                format: wgpu::VertexFormat::Float32x2,
-                            },
-                        ],
-                    })],
+                    buffers: &[
+                        Some(wgpu::VertexBufferLayout {
+                            array_stride: mem::size_of::<Vertex>() as u64,
+                            step_mode: wgpu::VertexStepMode::Vertex,
+                            attributes: &wgpu::vertex_attr_array![
+                                0 => Float32x3, 1 => Float32x3, 2 => Float32x2
+                            ],
+                        }),
+                        Some(wgpu::VertexBufferLayout {
+                            array_stride: mem::size_of::<Vec3>() as u64,
+                            step_mode: wgpu::VertexStepMode::Instance,
+                            attributes: &wgpu::vertex_attr_array![3 => Float32x3],
+                        }),
+                    ],
                     compilation_options: Default::default(),
                 },
                 fragment: Some(wgpu::FragmentState {
@@ -459,9 +630,22 @@ impl WgpuApp for Practice14 {
             let primitive = mesh.primitives().next().unwrap();
             models.push(create_model(&app.device, &primitive, &buffers));
         }
+        assert_eq!(models.len(), LOD_COUNT);
+
+        let mut positions = Vec::new();
+        for z in -16..16 {
+            for x in -16..16 {
+                positions.push(Vec3::new(x as f32, 0.0, z as f32));
+            }
+        }
+        let instance_buffer = load_buffer(&app.device, &positions, wgpu::BufferUsages::VERTEX);
 
         Self {
             models,
+            query_pool: QueryPool::new(app),
+            positions,
+            visible: std::array::from_fn(|_| Vec::new()),
+            instance_buffer,
             depth_buffer: None,
             depth_buffer_view: None,
             camera_uniform_buffer,
@@ -475,6 +659,10 @@ impl WgpuApp for Practice14 {
     }
 
     fn redraw(&mut self, app: &mut WgpuState) {
+        self.query_pool
+            .process_completed(wgpu::PollType::Poll)
+            .expect("failed to poll GPU queries");
+
         let Some(surface_texture) = app.begin_frame() else {
             return;
         };
@@ -540,12 +728,21 @@ impl WgpuApp for Practice14 {
             bytemuck::bytes_of(&camera_uniforms),
         );
 
+        self.update_instances(&app.queue, camera_uniforms.view_projection);
+        let counts = self.visible.each_ref().map(Vec::len);
+        let query = self.query_pool.acquire();
+
         let target_view = surface_texture
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
         let mut encoder = app.device.create_command_encoder(&Default::default());
         {
             let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                timestamp_writes: Some(wgpu::RenderPassTimestampWrites {
+                    query_set: &query.query_set,
+                    beginning_of_pass_write_index: Some(0),
+                    end_of_pass_write_index: Some(1),
+                }),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: &target_view,
                     depth_slice: None,
@@ -573,17 +770,22 @@ impl WgpuApp for Practice14 {
             render_pass.set_pipeline(&self.pipeline);
             render_pass.set_bind_group(0, &self.uniform_bind_group, &[]);
             render_pass.set_bind_group(1, &self.texture_bind_group, &[]);
-            let immediates = Immediates {
-                model: Mat4::IDENTITY,
-            };
-            render_pass.set_immediates(0, bytemuck::bytes_of(&immediates));
-            let model = &self.models[0];
-            render_pass.set_vertex_buffer(0, model.vertex_buffer.slice(..));
-            render_pass.set_index_buffer(model.index_buffer.slice(..), model.index_format);
-            render_pass.draw_indexed(0..model.index_count, 0, 0..1);
+            render_pass.set_vertex_buffer(1, self.instance_buffer.slice(..));
+            let mut first = 0;
+            for (model, count) in self.models.iter().zip(counts) {
+                if count == 0 {
+                    continue;
+                }
+                let end = first + count as u32;
+                render_pass.set_vertex_buffer(0, model.vertex_buffer.slice(..));
+                render_pass.set_index_buffer(model.index_buffer.slice(..), model.index_format);
+                render_pass.draw_indexed(0..model.index_count, 0, first..end);
+                first = end;
+            }
         }
 
         app.queue.submit(std::iter::once(encoder.finish()));
+        query.submitted(&app.queue, counts);
         app.queue.present(surface_texture);
     }
 }

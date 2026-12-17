@@ -6,14 +6,11 @@ struct LightsUniforms {
     lightDirection: vec3f,
 }
 
-struct Immediates {
-    model: mat4x4f,
-}
-
 struct VertexIn {
     @location(0) position: vec3f,
     @location(1) normal: vec3f,
     @location(2) texcoord: vec2f,
+    @location(3) instancePosition: vec3f,
 }
 
 struct VertexOut {
@@ -26,13 +23,12 @@ struct VertexOut {
 @group(0) @binding(1) var<uniform> lights: LightsUniforms;
 @group(1) @binding(0) var albedoTexture: texture_2d<f32>;
 @group(1) @binding(1) var linearSampler: sampler;
-var<immediate> immediates: Immediates;
 
 @vertex
 fn vertexMain(in: VertexIn) -> VertexOut {
     return VertexOut(
-        camera.viewProjection * immediates.model * vec4f(in.position, 1.0),
-        (immediates.model * vec4f(in.normal, 0.0)).xyz,
+        camera.viewProjection * vec4f(in.position + in.instancePosition, 1.0),
+        in.normal,
         in.texcoord
     );
 }
