@@ -15,6 +15,7 @@ members = [
     "practice12",
     "practice13",
     "practice14",
+    "practice15",
 ]
 resolver = "2"
 
@@ -28,3 +29,5 @@ bytemuck = { version = "1", features = ["derive"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 rand = "0.10"
 gltf = "1.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
