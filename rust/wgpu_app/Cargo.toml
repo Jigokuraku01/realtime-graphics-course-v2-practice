@@ -10,3 +10,5 @@ wgpu = { workspace = true }
 image = { workspace = true }
 winit = { workspace = true }
 bytemuck = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }

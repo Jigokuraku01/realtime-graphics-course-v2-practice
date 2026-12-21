@@ -25,4 +25,5 @@ add_subdirectory(practice11)
 add_subdirectory(practice12)
 add_subdirectory(practice13)
 add_subdirectory(practice14)
+add_subdirectory(practice15)
 

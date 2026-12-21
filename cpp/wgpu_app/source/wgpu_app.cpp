@@ -310,6 +310,16 @@ void WgpuApp::grab_mouse(bool grab)
         SDL_ShowCursor();
 }
 
+void WgpuApp::startTextInput() {
+    if (!SDL_StartTextInput(window_)) {
+        throw std::runtime_error(std::string("SDL_StartTextInput: ") + SDL_GetError());
+    }
+}
+
+void WgpuApp::stopTextInput() {
+    SDL_StopTextInput(window_);
+}
+
 std::optional<WGPUSurfaceTexture> WgpuApp::beginFrame() {
     WGPUSurfaceTexture surfaceTexture{};
     wgpuSurfaceGetCurrentTexture(surface_, &surfaceTexture);

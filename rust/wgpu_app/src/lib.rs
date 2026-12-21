@@ -1,8 +1,10 @@
 mod obj_loader;
 mod image_utils;
+mod msdf_loader;
 
 pub use obj_loader::{ObjVertex, ObjMesh, load_obj};
 pub use image_utils::downsample;
+pub use msdf_loader::{MsdfFont, MsdfGlyph, load_msdf_font};
 
 use std::sync::Arc;
 use std::collections::HashSet;
@@ -10,10 +12,10 @@ use std::collections::HashSet;
 use wgpu::CurrentSurfaceTexture;
 use winit::application::ApplicationHandler;
 use winit::dpi::{LogicalSize, PhysicalSize};
-use winit::event::{WindowEvent, ElementState, DeviceId, DeviceEvent};
+use winit::event::{WindowEvent, ElementState, DeviceId, DeviceEvent, Ime};
 use winit::event_loop::{ActiveEventLoop, EventLoop};
 use winit::window::{Window, WindowAttributes, WindowId, CursorGrabMode};
-use winit::keyboard::PhysicalKey;
+use winit::keyboard::{ModifiersState, PhysicalKey};
 use glam::Vec2;
 
 pub use winit::keyboard::KeyCode;
@@ -192,6 +194,7 @@ pub trait WgpuApp {
 
     fn on_keydown(&mut self, _gpu: &mut WgpuState, _key: KeyCode) {}
     fn on_keyup(&mut self, _gpu: &mut WgpuState, _key: KeyCode) {}
+    fn on_text_input(&mut self, _gpu: &mut WgpuState, _text: &str) {}
 
     fn on_mousedown(&mut self, _gpu: &mut WgpuState, _button: MouseButton) {}
     fn on_mouseup(&mut self, _gpu: &mut WgpuState, _button: MouseButton) {}
@@ -204,6 +207,7 @@ pub fn run<P: WgpuApp>(config: AppConfig) {
     struct App<P> {
         config: AppConfig,
         state: Option<(WgpuState, P)>,
+        modifiers: ModifiersState,
     }
 
     impl<P: WgpuApp> ApplicationHandler for App<P> {
@@ -241,7 +245,9 @@ pub fn run<P: WgpuApp>(config: AppConfig) {
                     practice.redraw(gpu);
                     gpu.window.request_redraw();
                 }
-                WindowEvent::KeyboardInput { event, .. } => {
+                WindowEvent::ModifiersChanged(modifiers) => self.modifiers = modifiers.state(),
+                WindowEvent::Ime(Ime::Commit(text)) => practice.on_text_input(gpu, &text),
+                WindowEvent::KeyboardInput { event, is_synthetic, .. } => {
                     if let PhysicalKey::Code(key_code) = event.physical_key {
                         match event.state {
                             ElementState::Pressed => {
@@ -252,6 +258,14 @@ pub fn run<P: WgpuApp>(config: AppConfig) {
                                 gpu.keydown.remove(&key_code);
                                 practice.on_keyup(gpu, key_code);
                             }
+                        }
+                    }
+                    // AltGr can appear as Ctrl+Alt when typing on Windows.
+                    let shortcut = self.modifiers.super_key()
+                        || (self.modifiers.control_key() && !self.modifiers.alt_key());
+                    if event.state == ElementState::Pressed && !is_synthetic && !shortcut {
+                        if let Some(text) = event.text.as_deref().filter(|s| !s.chars().any(char::is_control)) {
+                            practice.on_text_input(gpu, text);
                         }
                     }
                 },
@@ -296,6 +310,7 @@ pub fn run<P: WgpuApp>(config: AppConfig) {
         .run_app(&mut App::<P> {
             config,
             state: None,
+            modifiers: ModifiersState::empty(),
         })
         .expect("event loop failed");
 }

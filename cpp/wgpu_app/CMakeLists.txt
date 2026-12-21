@@ -29,11 +29,13 @@ add_library(wgpu_app
     include/file_utils.hpp
     include/image_utils.hpp
     include/gltf_loader.hpp
+    include/msdf_loader.hpp
     include/obj_loader.hpp
     source/wgpu_app.cpp
     source/file_utils.cpp
     source/image_utils.cpp
     source/gltf_loader.cpp
+    source/msdf_loader.cpp
     source/obj_loader.cpp
 )
 target_include_directories(wgpu_app PUBLIC

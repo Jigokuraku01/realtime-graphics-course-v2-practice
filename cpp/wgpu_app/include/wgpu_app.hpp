@@ -24,6 +24,8 @@ public:
 
     void resize(int width, int height);
     void grab_mouse(bool grab);
+    void startTextInput();
+    void stopTextInput();
 
     std::optional<WGPUSurfaceTexture> beginFrame();
     WGPUSurface surface() const { return surface_; }
