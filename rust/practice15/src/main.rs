@@ -2,7 +2,7 @@ use std::fs;
 use std::mem;
 use std::path::Path;
 
-use glam::Mat4;
+use glam::{Mat4, Vec2};
 use wgpu_app::{AppConfig, KeyCode, MsdfFont, WgpuApp, WgpuState, downsample, load_msdf_font, run};
 
 const PROJECT_ROOT: &str = env!("CARGO_MANIFEST_DIR");
@@ -74,14 +74,90 @@ fn load_texture(
     texture
 }
 
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct Immediates {
+    transform: Mat4,
+    sdf_scale: f32,
+    padding: [f32; 3],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct Vertex {
+    position: Vec2,
+    texcoord: Vec2,
+}
+
 struct Practice15 {
-    // Used by the glyph layout exercise.
     font: MsdfFont,
     font_texture: wgpu::Texture,
     bind_group: wgpu::BindGroup,
     pipeline: wgpu::RenderPipeline,
+    vertex_buffer: Option<wgpu::Buffer>,
+    vertex_count: u32,
+    text_center: Vec2,
+    text_size: Vec2,
     text: String,
     text_changed: bool,
+}
+
+impl Practice15 {
+    fn update_text(&mut self, app: &WgpuState) {
+        let texture_size = Vec2::new(
+            self.font_texture.width() as f32,
+            self.font_texture.height() as f32,
+        );
+        let mut vertices = Vec::with_capacity(self.text.len() * 6);
+        let mut pen = Vec2::ZERO;
+        let mut min = Vec2::INFINITY;
+        let mut max = Vec2::NEG_INFINITY;
+
+        for ch in self.text.chars() {
+            let glyph = &self.font.glyphs[&ch];
+            let position = pen + Vec2::new(glyph.x_offset as f32, glyph.y_offset as f32);
+            pen.x += glyph.advance as f32;
+            if glyph.width == 0 || glyph.height == 0 {
+                continue;
+            }
+
+            let size = Vec2::new(glyph.width as f32, glyph.height as f32);
+            min = min.min(position);
+            max = max.max(position + size);
+
+            let texel = Vec2::new(glyph.x as f32, glyph.y as f32);
+            let corners = [Vec2::ZERO, Vec2::X, Vec2::Y, Vec2::Y, Vec2::X, Vec2::ONE];
+            vertices.extend(corners.map(|corner| Vertex {
+                position: position + corner * size,
+                texcoord: (texel + corner * size) / texture_size,
+            }));
+        }
+
+        self.text_changed = false;
+        self.vertex_count = vertices.len() as u32;
+        if vertices.is_empty() {
+            return;
+        }
+
+        self.text_center = (min + max) * 0.5;
+        self.text_size = max - min;
+
+        let bytes = bytemuck::cast_slice(&vertices);
+        let size = bytes.len() as u64;
+        let buffer = match &self.vertex_buffer {
+            Some(buffer) if buffer.size() >= size => buffer,
+            _ => {
+                let buffer = app.device.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("glyph vertices"),
+                    size: size.next_power_of_two(),
+                    usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                    mapped_at_creation: false,
+                });
+                self.vertex_buffer.insert(buffer)
+            }
+        };
+        app.queue.write_buffer(buffer, 0, bytes);
+    }
 }
 
 impl WgpuApp for Practice15 {
@@ -117,7 +193,7 @@ impl WgpuApp for Practice15 {
             .device
             .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 bind_group_layouts: &[Some(&bind_group_layout)],
-                immediate_size: mem::size_of::<Mat4>() as u32,
+                immediate_size: mem::size_of::<Immediates>() as u32,
                 ..Default::default()
             });
 
@@ -129,7 +205,11 @@ impl WgpuApp for Practice15 {
                 vertex: wgpu::VertexState {
                     module: &shader,
                     entry_point: Some("vertexMain"),
-                    buffers: &[],
+                    buffers: &[Some(wgpu::VertexBufferLayout {
+                        array_stride: mem::size_of::<Vertex>() as u64,
+                        step_mode: wgpu::VertexStepMode::Vertex,
+                        attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x2],
+                    })],
                     compilation_options: Default::default(),
                 },
                 fragment: Some(wgpu::FragmentState {
@@ -137,18 +217,7 @@ impl WgpuApp for Practice15 {
                     entry_point: Some("fragmentMain"),
                     targets: &[Some(wgpu::ColorTargetState {
                         format: app.surface_format(),
-                        blend: Some(wgpu::BlendState {
-                            color: wgpu::BlendComponent {
-                                src_factor: wgpu::BlendFactor::SrcAlpha,
-                                dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
-                                operation: wgpu::BlendOperation::Add,
-                            },
-                            alpha: wgpu::BlendComponent {
-                                src_factor: wgpu::BlendFactor::SrcAlpha,
-                                dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
-                                operation: wgpu::BlendOperation::Add,
-                            },
-                        }),
+                        blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
                         write_mask: wgpu::ColorWrites::ALL,
                     })],
                     compilation_options: Default::default(),
@@ -199,6 +268,10 @@ impl WgpuApp for Practice15 {
             font_texture,
             bind_group,
             pipeline,
+            vertex_buffer: None,
+            vertex_count: 0,
+            text_center: Vec2::ZERO,
+            text_size: Vec2::ZERO,
             text: String::from("Hello, world!"),
             text_changed: true,
         }
@@ -208,6 +281,10 @@ impl WgpuApp for Practice15 {
         let Some(surface_texture) = app.begin_frame() else {
             return;
         };
+
+        if self.text_changed {
+            self.update_text(app);
+        }
 
         let target_view = surface_texture
             .texture
@@ -231,8 +308,26 @@ impl WgpuApp for Practice15 {
                 })],
                 ..Default::default()
             });
-            render_pass.set_pipeline(&self.pipeline);
-            render_pass.set_bind_group(0, &self.bind_group, &[]);
+            if let Some(buffer) = &self.vertex_buffer
+                && self.vertex_count > 0
+            {
+                let window_size = Vec2::new(app.width() as f32, app.height() as f32);
+                let scale = (window_size / self.text_size).min_element().min(5.0);
+                let half = window_size * 0.5 / scale;
+                let transform = Mat4::orthographic_rh(-half.x, half.x, half.y, -half.y, 0.0, 1.0)
+                    * Mat4::from_translation(-self.text_center.extend(0.0));
+                let immediates = Immediates {
+                    transform,
+                    sdf_scale: self.font.sdf_scale,
+                    padding: [0.0; 3],
+                };
+
+                render_pass.set_pipeline(&self.pipeline);
+                render_pass.set_bind_group(0, &self.bind_group, &[]);
+                render_pass.set_immediates(0, bytemuck::bytes_of(&immediates));
+                render_pass.set_vertex_buffer(0, buffer.slice(..));
+                render_pass.draw(0..self.vertex_count, 0..1);
+            }
         }
 
         app.queue.submit(std::iter::once(encoder.finish()));
@@ -246,8 +341,12 @@ impl WgpuApp for Practice15 {
     }
 
     fn on_text_input(&mut self, _app: &mut WgpuState, text: &str) {
-        self.text.push_str(text);
-        self.text_changed = true;
+        for ch in text.chars() {
+            if self.font.glyphs.contains_key(&ch) {
+                self.text.push(ch);
+                self.text_changed = true;
+            }
+        }
     }
 }
 
