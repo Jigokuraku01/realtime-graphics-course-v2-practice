@@ -1,4 +1,4 @@
-[← Галерея](../../README.md) · [Настройка Rust](../readme.md) · [Условие ↗](https://github.com/lisyarus/realtime-graphics-course-v2-slides/blob/main/pdf/practice05.pdf)
+[← Галерея](../../README.md) · [Настройка Rust](../readme.md) · [Условие ↗](https://github.com/lisyarus/realtime-graphics-course-v2-slides/blob/main/pdf/practice05.pdf) · [English](README.en.md)
 
 # 05 · Текстуры и движение
 

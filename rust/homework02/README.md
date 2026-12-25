@@ -1,4 +1,4 @@
-[← Галерея](../../README.md) · [Настройка Rust](../readme.md) · [Условие ↗](https://github.com/lisyarus/realtime-graphics-course-v2-slides/blob/main/pdf/homework02.pdf)
+[← Галерея](../../README.md) · [Настройка Rust](../readme.md) · [Условие ↗](https://github.com/lisyarus/realtime-graphics-course-v2-slides/blob/main/pdf/homework02.pdf) · [English](README.en.md)
 
 # ДЗ 02 · Свет и тени в Sponza
 

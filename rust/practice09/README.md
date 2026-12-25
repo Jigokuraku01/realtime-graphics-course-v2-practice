@@ -1,4 +1,4 @@
-[← Галерея](../../README.md) · [Настройка Rust](../readme.md) · [Условие ↗](https://github.com/lisyarus/realtime-graphics-course-v2-slides/blob/main/pdf/practice09.pdf)
+[← Галерея](../../README.md) · [Настройка Rust](../readme.md) · [Условие ↗](https://github.com/lisyarus/realtime-graphics-course-v2-slides/blob/main/pdf/practice09.pdf) · [English](README.en.md)
 
 # 09 · Мягкие тени на чайнике
 

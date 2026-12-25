@@ -1,4 +1,4 @@
-[← Галерея](../../README.md) · [Настройка Rust](../readme.md) · [Условие ↗](https://github.com/lisyarus/realtime-graphics-course-v2-slides/blob/main/pdf/practice14.pdf)
+[← Галерея](../../README.md) · [Настройка Rust](../readme.md) · [Условие ↗](https://github.com/lisyarus/realtime-graphics-course-v2-slides/blob/main/pdf/practice14.pdf) · [English](README.en.md)
 
 # 14 · 1 024 кролика и шесть уровней детализации
 

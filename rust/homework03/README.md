@@ -1,4 +1,4 @@
-[← Галерея](../../README.md) · [Настройка Rust](../readme.md) · [Условие ↗](https://github.com/lisyarus/realtime-graphics-course-v2-slides/blob/main/pdf/homework03.pdf)
+[← Галерея](../../README.md) · [Настройка Rust](../readme.md) · [Условие ↗](https://github.com/lisyarus/realtime-graphics-course-v2-slides/blob/main/pdf/homework03.pdf) · [English](README.en.md)
 
 # ДЗ 03 · Сто источников света и зеркальный кролик
 

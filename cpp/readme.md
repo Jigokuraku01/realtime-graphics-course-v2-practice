@@ -1,3 +1,5 @@
+[← Галерея работ](../README.md) · [English](README.en.md)
+
 # Как развернуть тестовый проект
 
 1. [Установите CMake](https://cmake.org/install/) версии не меньше 3.20

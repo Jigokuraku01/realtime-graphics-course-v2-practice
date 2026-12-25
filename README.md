@@ -3,7 +3,8 @@
 <p align="center">
   <a href="#домашние-работы"><strong>Домашние работы</strong></a> ·
   <a href="#практики"><strong>Практики</strong></a> ·
-  <a href="#запуск"><strong>Запуск</strong></a>
+  <a href="#запуск"><strong>Запуск</strong></a> ·
+  <a href="README.en.md"><strong>English</strong></a>
 </p>
 
 Мои решения по [курсу компьютерной графики в реальном времени](https://github.com/lisyarus/realtime-graphics-course-v2-slides/tree/main/pdf). Нажмите на любую сцену, чтобы открыть полную анимацию, управление и исходники.

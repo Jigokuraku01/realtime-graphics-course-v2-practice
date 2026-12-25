@@ -1,4 +1,4 @@
-[← Галерея работ](../README.md)
+[← Галерея работ](../README.md) · [English](README.en.md)
 
 # Запуск на Rust
 
