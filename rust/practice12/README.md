@@ -7,7 +7,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="../../docs/gallery/practice12.png">
-    <img src="../../docs/gallery/motion/practice12.gif" alt="Свет обходит объёмное облако и меняет глубину теней">
+    <img src="../../docs/gallery/motion/practice12.gif" alt="Камера огибает облако, пока свет проходит сквозь его края">
   </picture>
 </p>
 

@@ -7,7 +7,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="../../docs/gallery/practice10.jpg">
-    <img src="../../docs/gallery/motion/practice10.gif" alt="При движении камеры по рельефу сферы скользят отражения панорамы">
+    <img width="624" src="../../docs/gallery/motion/practice10.gif" alt="Камера приближается к рельефной сфере и облетает её, в металле отражается панорама">
   </picture>
 </p>
 

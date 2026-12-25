@@ -7,7 +7,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="../../docs/gallery/practice03.png">
-    <img src="../../docs/gallery/motion/practice03.gif" alt="Золотистый пунктир движется по кривой Безье вдоль контрольной ломаной">
+    <img src="../../docs/gallery/motion/practice03.gif" alt="Пунктирная кривая меняет форму при добавлении и удалении контрольных точек">
   </picture>
 </p>
 

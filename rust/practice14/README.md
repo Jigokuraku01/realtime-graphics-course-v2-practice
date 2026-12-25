@@ -7,7 +7,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="../../docs/gallery/practice14.jpg">
-    <img src="../../docs/gallery/motion/practice14.gif" alt="Камера приближается к первому ряду кроликов и отъезжает назад">
+    <img width="624" src="../../docs/gallery/motion/practice14.gif" alt="Камера пролетает над рядами кроликов, опускается к первому ряду и снова набирает высоту">
   </picture>
 </p>
 

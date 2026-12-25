@@ -7,7 +7,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="../../docs/gallery/practice06.png">
-    <img src="../../docs/gallery/motion/practice06.gif" alt="Четыре камеры показывают вращение дракона с разными фильтрами">
+    <img src="../../docs/gallery/motion/practice06.gif" alt="Четыре камеры показывают поворот дракона и приближение к нему с разными фильтрами">
   </picture>
 </p>
 
