@@ -1,19 +1,49 @@
-# Homework 2: OBJ scene viewer
+[← Галерея](../../README.md) · [Настройка Rust](../readme.md) · [Условие ↗](https://github.com/lisyarus/realtime-graphics-course-v2-slides/blob/main/pdf/homework02.pdf)
 
-Run from `rust/` with the included Crytek Sponza scene:
+# ДЗ 02 · Свет и тени в Sponza
+
+По атриуму дворца Sponza движется тёплый светящийся шар, а сверху сквозь арки падает солнечный свет. Для каждого источника рендерер отдельно рассчитывает тени, поэтому на колоннах и тканях видно, как меняется освещение с двух сторон.
+
+![Атриум Sponza с каменными арками, колоннами и цветными тканями](../../docs/gallery/homework02.jpg)
+
+## Запуск из `rust/`
 
 ```sh
 cargo run -p homework02
 ```
 
-The OBJ, MTL, textures, and attribution are kept together in `homework02/assets/sponza/`. To load another scene, pass its OBJ path:
+[Сцена Crytek Sponza](assets/sponza/) уже в репозитории вместе с материалами и текстурами. Для просмотра другой сцены передайте путь к её OBJ-файлу после `--`. Сохраните относительные пути от OBJ к MTL и от MTL к текстурам.
 
 ```sh
 cargo run -p homework02 -- /path/to/scene.obj
 ```
 
-Move along the view direction with **W/A/S/D**, move vertically with **Q/E**, and hold **Shift** to move faster. Left click inside the window captures the mouse for looking around. **Esc**, right click, or switching away releases it. **Space** pauses or resumes the moving lights while the camera remains controllable. The point light is shown as a warm glowing sphere.
+**Нажмите пробел и обойдите колонну.** Источники света остановятся, а камера останется подвижной. Тень колонны останется на месте, тогда как блик на каменном полу сместится вместе с точкой наблюдения.
 
-The viewer reads `map_Ka` (or `map_Kd` when `map_Ka` is absent) for albedo, `map_d` for cutout opacity, and `Ks`/`Ns` for normalized Phong highlights. Both lights use variance shadow maps; the directional map and each point-light cubemap face are blurred in two Gaussian passes before shading. The shadow map sizes are 1024² for the directional light and 512² per cubemap face.
+| Действие | Управление |
+| --- | --- |
+| Захватить курсор и осмотреться | Левая кнопка мыши, затем движение мыши |
+| Лететь вперёд / назад и влево / вправо | `W` / `S` и `A` / `D` |
+| Опуститься / подняться | `Q` / `E` |
+| Ускориться втрое | Удерживать `Shift` |
+| Остановить или продолжить движение источников | `Пробел` |
+| Освободить курсор | `Esc`, правая кнопка мыши или смена окна |
 
-Crytek Sponza comes from [Morgan McGuire's Computer Graphics Archive](https://casual-effects.com/data/); see `assets/sponza/copyright.txt` for attribution.
+![Ряд каменных арок и цветные ткани в боковой галерее Sponza](../../docs/gallery/homework02-arcade.jpg)
+
+*Вид вдоль боковой галереи. Под арками свет слабее, чем в открытом дворе.*
+
+## Как это работает
+
+- **Материалы.** [Загрузчик OBJ и MTL](src/scene.rs) читает альбедо из `map_Ka` или, если карты нет, из `map_Kd`. Маска `map_d` вырезает прозрачные участки и в основном проходе, и в тенях. [Загрузка на GPU](src/gpu_scene.rs) связывает геометрию с материалами.
+- **Семь видов сцены для теней.** [Проекции источников](src/shadow_math.rs) задают одну карту 1024 × 1024 для направленного света и шесть граней 512 × 512 для точечного. [Рендерер](src/renderer.rs) обновляет их при движении света.
+- **Variance Shadow Maps.** [Теневой шейдер](src/shadow.wgsl) записывает глубину и её второй момент. [Каждая карта](src/shadow_map.rs) проходит [гауссово размытие](src/blur.wgsl) сначала по горизонтали, затем по вертикали. По этим данным функция `visibility` оценивает долю света, достигающего поверхности.
+- **Освещение.** [Основной шейдер](src/main.wgsl) складывает фоновый свет и вклад обоих источников. Параметры `Ks` и `Ns` задают цвет и резкость блика в нормализованной модели Фонга. [Светящаяся сфера](src/light_marker.wgsl) показывает положение точечного источника.
+
+## Модель
+
+Оригинальную Sponza создал Marko Dabrovic, версию для Crytek — Frank Meinl. В проекте используется вариант из [архива Morgan McGuire](https://casual-effects.com/data/). [Сведения об авторах и изменениях](assets/sponza/copyright.txt) лежат рядом с моделью.
+
+---
+
+[← ДЗ 01 · Процедурная планетная система](../homework01/) · [ДЗ 03 · Сто источников света и зеркальный кролик →](../homework03/)
