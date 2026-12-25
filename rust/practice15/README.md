@@ -4,7 +4,12 @@
 
 Чёрные буквы с белой обводкой сохраняют чёткие углы при увеличении. В одной текстуре шрифта закодированы расстояния до контуров всех символов.
 
-![Надпись Hello, world! с белой обводкой на светло-сиреневом фоне](../../docs/gallery/practice15.png)
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="../../docs/gallery/practice15.png">
+    <img src="../../docs/gallery/motion/practice15.gif" alt="Вместо Hello, world! появляется MWAV, и размер букв меняется вместе с длиной строки">
+  </picture>
+</p>
 
 ## Запуск из `rust/`
 
@@ -14,7 +19,9 @@ cargo run -p practice15
 
 Сотрите приветствие клавишей `Backspace` и наберите `MWAV`. Сузьте окно и проследите за острыми углами букв. [В шрифте](font/font-msdf.json) есть 95 печатных символов ASCII, включая пробел.
 
-![Крупная надпись MWAV с белой обводкой на острых углах](../../docs/gallery/practice15-corners.png)
+| Hello, world! | MWAV |
+| :---: | :---: |
+| ![Надпись Hello, world! с белой обводкой на светло-сиреневом фоне](../../docs/gallery/practice15.png) | ![Крупная надпись MWAV с белой обводкой на острых углах](../../docs/gallery/practice15-corners.png) |
 
 *У W и V хорошо видны острые углы. Внутри A белая обводка повторяет форму маленького треугольника.*
 

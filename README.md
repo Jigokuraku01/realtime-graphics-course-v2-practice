@@ -6,14 +6,14 @@
   <a href="#запуск"><strong>Запуск</strong></a>
 </p>
 
-Мои решения по [курсу компьютерной графики в реальном времени](https://github.com/lisyarus/realtime-graphics-course-v2-slides/tree/main/pdf). Каждый кадр ведёт к описанию работы, управлению и коду.
+Мои решения по [курсу компьютерной графики в реальном времени](https://github.com/lisyarus/realtime-graphics-course-v2-slides/tree/main/pdf). Нажмите на картинку, чтобы посмотреть анимацию, узнать управление и открыть код.
 
 ## Домашние работы
 
 <table>
   <tr>
     <td width="33%" align="center" valign="top">
-      <a href="rust/homework01/"><img src="docs/gallery/homework01.png" alt="Солнце и планеты с кольцами на фоне звёзд"><br><strong>01 · Планетная система</strong></a><br>
+      <a href="rust/homework01/"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/gallery/homework01.png"><img src="docs/gallery/motion/previews/homework01.gif" alt="Планета с кольцами проходит перед Солнцем на фоне звёзд"></picture><br><strong>01 · Планетная система</strong></a><br>
       <sub>Орбиты, кольца и спутники</sub>
     </td>
     <td width="33%" align="center" valign="top">
@@ -38,7 +38,7 @@
       <sub>Рисунок по пикселям</sub>
     </td>
     <td width="33%" align="center" valign="top">
-      <a href="rust/practice02/"><img src="docs/gallery/practice02.png" alt="Разноцветный шестиугольник на орбите"><br><strong>02 · Орбита</strong></a><br>
+      <a href="rust/practice02/"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/gallery/practice02.png"><img src="docs/gallery/motion/previews/practice02.gif" alt="Цветной шестиугольник вращается и движется по окружности"></picture><br><strong>02 · Орбита</strong></a><br>
       <sub>Матрицы и градиенты</sub>
     </td>
     <td width="33%" align="center" valign="top">
@@ -48,7 +48,7 @@
   </tr>
   <tr>
     <td align="center" valign="top">
-      <a href="rust/practice04/"><img src="docs/gallery/practice04.png" alt="Три кролика в разных поворотах"><br><strong>04 · Три оси вращения</strong></a><br>
+      <a href="rust/practice04/"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/gallery/practice04.png"><img src="docs/gallery/motion/previews/practice04.gif" alt="Три кролика одновременно вращаются вокруг осей Z, Y и X"></picture><br><strong>04 · Три оси вращения</strong></a><br>
       <sub>Загрузка OBJ и перспектива</sub>
     </td>
     <td align="center" valign="top">
@@ -70,7 +70,7 @@
       <sub>Глубина со стороны света</sub>
     </td>
     <td align="center" valign="top">
-      <a href="rust/practice09/"><img src="docs/gallery/practice09.png" alt="Чайник из Юты с мягкой тенью от ручки"><br><strong>09 · Мягкие тени</strong></a><br>
+      <a href="rust/practice09/"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/gallery/practice09.png"><img src="docs/gallery/motion/previews/practice09.gif" alt="Свет обходит чайник по кругу, мягкая тень меняет форму"></picture><br><strong>09 · Мягкие тени</strong></a><br>
       <sub>Variance Shadow Mapping</sub>
     </td>
   </tr>
@@ -80,7 +80,7 @@
       <sub>Карта нормалей и панорама</sub>
     </td>
     <td align="center" valign="top">
-      <a href="rust/practice11/"><img src="docs/gallery/practice11.png" alt="Огненные искры на чёрном фоне"><br><strong>11 · Фонтан искр</strong></a><br>
+      <a href="rust/practice11/"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/gallery/practice11.png"><img src="docs/gallery/motion/previews/practice11.gif" alt="Новые искры поднимаются из фонтана, краснеют и гаснут"></picture><br><strong>11 · Фонтан искр</strong></a><br>
       <sub>Симуляция 256 частиц на GPU</sub>
     </td>
     <td align="center" valign="top">
@@ -90,7 +90,7 @@
   </tr>
   <tr>
     <td align="center" valign="top">
-      <a href="rust/practice13/"><img src="docs/gallery/practice13.png" alt="Танцующий персонаж со скелетной анимацией"><br><strong>13 · Анимация</strong></a><br>
+      <a href="rust/practice13/"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/gallery/practice13.png"><img src="docs/gallery/motion/previews/practice13.gif" alt="Персонаж переходит от хип-хопа к румбе, затем к flair и обратно к хип-хопу"></picture><br><strong>13 · Анимация</strong></a><br>
       <sub>Скелет и смешивание поз</sub>
     </td>
     <td align="center" valign="top">
